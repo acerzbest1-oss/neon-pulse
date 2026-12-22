@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon Pulse — Play Offline</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080b1d;color:#f4f6ff;font:16px system-ui,Arial;display:grid;place-items:center;min-height:100vh;padding:18px}
+main{width:min(900px,100%)}h1{margin:0;text-align:center;letter-spacing:5px;color:#00efff;text-shadow:0 0 18px #00efff;font-size:clamp(28px,6vw,46px)}.sub{text-align:center;color:#aeb8e8;margin:4px 0 18px}
+.stats{display:flex;gap:10px;margin-bottom:12px}.stat{flex:1;background:#141a38;border:1px solid #303b70;border-radius:10px;text-align:center;padding:9px}.stat small{display:block;color:#aab5dc}.stat strong{font-size:20px}
+canvas{width:100%;height:auto;display:block;border:1px solid #3a4b8d;border-radius:12px;background:#090d27;box-shadow:0 0 25px #15265c}
+.controls{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:13px}button{background:#202c60;color:white;border:1px solid #6578d1;border-radius:9px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}button:hover{background:#34478f}button:active{transform:scale(.97)}#status{text-align:center;min-height:25px;margin:12px 0 4px;font-weight:700;color:#bffaff}.help{text-align:center;color:#9da9d4;font-size:13px;line-height:1.6}.levels{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px}.levels button{padding:7px 11px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>NEON PULSE</h1><div class="sub">A neon rhythm-platform challenge · 10 levels</div>
+<div class="stats"><div class="stat"><small>LEVEL</small><strong id="level">1 / 10</strong></div><div class="stat"><small>PROGRESS</small><strong id="progress">0%</strong></div><div class="stat"><small>BEST</small><strong id="best">0</strong></div></div>
+<canvas id="game" width="800" height="400" aria-label="Neon Pulse game"></canvas>
+<div id="status">Press PLAY to begin!</div>
+<div class="controls"><button id="play">▶ PLAY</button><button id="reset">↻ RESTART</button><button id="jump">⬆ JUMP</button></div>
+<div class="levels" id="levels"></div>
+<p class="help">Keyboard: SPACE or ↑ to jump · R to restart · Number keys 1–9 select levels.<br>Touchscreen: tap the game or press JUMP. Avoid the spikes and reach the finish!</p>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),$=id=>document.getElementById(id);
+const W=800,H=400,G=325,colors=['#00f5ff','#ff35c9','#a5ff36','#ff9e35','#a78bfa','#ff477e','#39e6b5','#f4e34d','#53a5ff','#ff4df0'];
+let level=1,player,obstacles,offset=0,progress=0,running=false,dead=false,won=false,raf=0,last=0,best=0;
+function setup(){
+ cancelAnimationFrame(raf);running=dead=won=false;offset=progress=0;player={x:105,y:G-30,vy:0};obstacles=[];
+ let seed=level*137;const rand=()=>((seed=(seed*16807)%2147483647)/2147483647);
+ let x=420;
+ for(let i=0;i<8+level*2;i++){x+=160+rand()*Math.max(45,125-level*5);
+  if(i%4===3&&level>=3){obstacles.push({x,w:35,h:42,type:'block'},{x:x+65,w:35,h:42,type:'block'})}
+  else if(level>=5&&i%5===2){obstacles.push({x,w:36,h:38,type:'spike'},{x:x+42,w:36,h:38,type:'spike'})}
+  else obstacles.push({x,w:36,h:35+rand()*20,type:'spike'});
+ }
+ obstacles.push({x:x+250,w:8,h:60,type:'finish'});
+ $('level').textContent=level+' / 10';$('progress').textContent='0%';$('best').textContent=best;
+ $('status').textContent='Level '+level+' — ready?';draw();
+}
+function jump(){if(!running){if(!dead&&!won)start();return}if(player.y>=G-30)player.vy=-14.5}
+function start(){if(dead||won)setup();running=true;last=performance.now();$('status').textContent='GO!';raf=requestAnimationFrame(loop)}
+function collide(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function loop(t){
+ if(!running)return;let dt=Math.min((t-last)/16.67,2);last=t;offset+=(4.1+level*.48)*dt;
+ player.vy+=.68*dt;player.y+=player.vy*dt;if(player.y>G-30){player.y=G-30;player.vy=0}
+ const p={x:player.x+5,y:player.y+5,w:20,h:20};
+ for(const o of obstacles){let ox=o.x-offset;if(ox<player.x+30&&ox+o.w>player.x&&o.type!=='finish'){
+  const b=o.type==='block'?{x:ox,y:G-o.h,w:o.w,h:o.h}:{x:ox+5,y:G-o.h*.52,w:o.w-10,h:o.h*.52};
+  if(collide(p,b)){die();return}
+ }}
+ const finish=obstacles.at(-1).x-offset;progress=Math.min(99,Math.max(0,Math.floor(offset/obstacles.at(-1).x*100)));
+ $('progress').textContent=progress+'%';if(finish<player.x+25){win();return}draw();raf=requestAnimationFrame(loop)
+}
+function die(){running=false;dead=true;$('status').textContent='CRASH! Press PLAY or RESTART to try again.';draw()}
+function win(){running=false;won=true;best=Math.max(best,level);$('best').textContent=best;$('status').textContent=level===10?'🏆 YOU BEAT ALL 10 LEVELS!':'LEVEL '+level+' COMPLETE! Choose the next level.';draw()}
+function draw(){
+ const c=colors[level-1];ctx.clearRect(0,0,W,H);let grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#090d2a');grad.addColorStop(1,'#17102f');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#27315d';ctx.lineWidth=1;for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ ctx.shadowColor=c;ctx.shadowBlur=13;ctx.fillStyle=c;ctx.fillRect(0,G,W,3);ctx.shadowBlur=0;
+ for(const o of obstacles){let x=o.x-offset;if(x<-60||x>W+60)continue;ctx.shadowColor=c;ctx.shadowBlur=13;ctx.fillStyle=o.type==='finish'?'#fff':c;
+  if(o.type==='spike'){ctx.beginPath();ctx.moveTo(x,G);ctx.lineTo(x+o.w/2,G-o.h);ctx.lineTo(x+o.w,G);ctx.closePath();ctx.fill()}
+  else if(o.type==='block')ctx.fillRect(x,G-o.h,o.w,o.h);
+  else{ctx.fillRect(x,G-60,5,60);ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';ctx.fillText('FINISH',x-22,G-74)}
+ }
+ ctx.save();ctx.translate(player.x+15,player.y+15);ctx.rotate(running?Math.sin(offset*.045)*.1:0);ctx.shadowColor=c;ctx.shadowBlur=20;ctx.fillStyle=c;ctx.fillRect(-15,-15,30,30);ctx.shadowBlur=0;ctx.fillStyle='#10132a';ctx.fillRect(-8,-8,6,6);ctx.fillRect(4,-8,6,6);ctx.restore();
+ ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.fillText('NEON PULSE',20,29);ctx.font='12px sans-serif';ctx.fillStyle='#a9b6ff';ctx.fillText('LEVEL '+level,20,48);
+ if(!running){ctx.fillStyle='rgba(4,6,24,.72)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle=c;ctx.shadowColor=c;ctx.shadowBlur=18;ctx.font='bold 36px sans-serif';ctx.fillText(dead?'CRASH!':won?'LEVEL COMPLETE!':'NEON PULSE',400,175);ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.font='17px sans-serif';ctx.fillText(dead?'Press PLAY to try again':won?'Pick another level':'Press PLAY to start',400,215);ctx.font='13px sans-serif';ctx.fillStyle='#aab5dc';ctx.fillText('SPACE / UP = JUMP',400,255);ctx.textAlign='left'}
+}
+function select(n){level=Math.max(1,Math.min(10,n));setup()}
+$('play').onclick=start;$('reset').onclick=()=>{setup();start()};$('jump').onclick=jump;canvas.addEventListener('pointerdown',jump);
+for(let n=1;n<=10;n++){let b=document.createElement('button');b.textContent=''+n;b.title='Level '+n;b.onclick=()=>select(n);$('levels').appendChild(b)}
+window.addEventListener('keydown',e=>{if(['Space','ArrowUp'].includes(e.code)){e.preventDefault();if(!e.repeat)jump()}if(e.key.toLowerCase()==='r'){setup();start()}if(e.key>='1'&&e.key<='9')select(+e.key);if(e.key==='0')select(10)});
+setup();
+})();
+</script>
+</body></html>
